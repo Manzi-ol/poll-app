@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Polls | Project #35</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+  <main class="shell">
+    <header>
+      <p class="eyebrow">Project #35</p>
+      <h1>Quick polls</h1>
+      <p class="lead">Ask a question, share the page, see the results.</p>
+    </header>
+
+    <form id="form" class="panel">
+      <label class="field">
+        <span>Question</span>
+        <input id="question" required placeholder="What should we build next?" />
+      </label>
+      <div id="options" class="options">
+        <input class="option-input" placeholder="Option 1" />
+        <input class="option-input" placeholder="Option 2" />
+      </div>
+      <div class="form-actions">
+        <button type="button" id="addOption" class="ghost">Add option</button>
+        <button type="submit" class="primary">Create poll</button>
+      </div>
+    </form>
+
+    <section id="polls" class="polls"></section>
+    <p id="empty" class="empty">No polls yet. Create the first one above.</p>
+    <p class="credit">Manzi's 100 Projects Roadmap</p>
+  </main>
+
+  <script>
+    const form = document.getElementById("form");
+    const optionsEl = document.getElementById("options");
+    const pollsEl = document.getElementById("polls");
+    const emptyEl = document.getElementById("empty");
+    const addOptionBtn = document.getElementById("addOption");
+
+    addOptionBtn.addEventListener("click", () => {
+      const count = optionsEl.querySelectorAll("input").length;
+      if (count >= 6) return;
+      const input = document.createElement("input");
+      input.className = "option-input";
+      input.placeholder = "Option " + (count + 1);
+      optionsEl.appendChild(input);
+    });
+
+    function pollCard(poll) {
+      const card = document.createElement("article");
+      card.className = "panel poll";
+
+      const title = document.createElement("h2");
+      title.textContent = poll.question;
+
+      const meta = document.createElement("p");
+      meta.className = "muted";
+      meta.textContent = poll.total + " vote(s)";
+
+      const list = document.createElement("div");
+      list.className = "choices";
+
+      poll.options.forEach((option) => {
+        const isVoted = poll.voted_option === option.id;
+
+        if (poll.voted_option) {
+          const row = document.createElement("div");
+          row.className = "result";
+          const top = document.createElement("div");
+          top.className = "result-top";
+          const label = document.createElement("span");
+          label.textContent = option.text + (isVoted ? " (your vote)" : "");
+          const percent = document.createElement("strong");
+          percent.textContent = option.percent + "%";
+          top.append(label, percent);
+
+          const bar = document.createElement("div");
+          bar.className = "bar";
+          const fill = document.createElement("div");
+          fill.className = isVoted ? "fill mine" : "fill";
+          fill.style.width = option.percent + "%";
+          bar.appendChild(fill);
+
+          row.append(top, bar);
+          list.appendChild(row);
+        } else {
+          const button = document.createElement("button");
+          button.className = "choice";
+          button.textContent = option.text;
+          button.addEventListener("click", async () => {
+            const response = await fetch("/api/polls/" + poll.id + "/vote", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ option_id: option.id })
+            });
+            if (!response.ok) {
+              const data = await response.json();
+              return alert(data.error);
+            }
+            load();
+          });
+          list.appendChild(button);
+        }
+      });
+
+      card.append(title, meta, list);
+      return card;
+    }
+
+    async function load() {
+      const response = await fetch("/api/polls");
+      const polls = await response.json();
+      pollsEl.replaceChildren(...polls.map(pollCard));
+      emptyEl.hidden = polls.length > 0;
+    }
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const options = Array.from(optionsEl.querySelectorAll("input"))
+        .map((input) => input.value.trim())
+        .filter(Boolean);
+
+      const response = await fetch("/api/polls", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          question: document.getElementById("question").value,
+          options
+        })
+      });
+
+      if (!response.ok) {
+        const data = await response.json();
+        return alert(data.error);
+      }
+
+      form.reset();
+      optionsEl.replaceChildren();
+      ["Option 1", "Option 2"].forEach((placeholder) => {
+        const input = document.createElement("input");
+        input.className = "option-input";
+        input.placeholder = placeholder;
+        optionsEl.appendChild(input);
+      });
+      load();
+    });
+
+    load();
+  </script>
+</body>
+</html>
